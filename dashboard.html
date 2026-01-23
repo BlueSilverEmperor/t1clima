@@ -1,0 +1,1491 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ClimaFlow - Air Quality Intelligence Dashboard</title>
+    <link rel="icon" href="{{ url_for('static', filename='climaflow.png') }}" type="image/png">
+    <!-- Google Maps API -->
+    <script async defer src="https://maps.googleapis.com/maps/api/js?key={{ google_key }}&callback=initMap"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: #0B0E14;
+            color: #f1f5f9;
+            overflow: hidden;
+        }
+
+        /* Dashboard Grid Layout */
+        .dashboard {
+            display: grid;
+            grid-template-rows: 70px 135px 1fr 95px;
+            grid-template-columns: 60% 40%;
+            height: 100vh;
+            gap: 0;
+            background: #0B0E14;
+        }
+
+        /* Top Navigation Bar */
+        .top-bar {
+            grid-column: 1 / -1;
+            background: linear-gradient(135deg, #1A1F26 0%, #0B0E14 100%);
+            display: flex;
+            align-items: center;
+            padding: 0 20px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .logo {
+            font-size: 20px;
+            font-weight: bold;
+            color: #00F2FF;
+            margin-right: 30px;
+        }
+
+        .search-container {
+            flex: 1;
+            max-width: 500px;
+            display: flex;
+            gap: 10px;
+        }
+
+        .search-input {
+            flex: 1;
+            height: 40px;
+            border-radius: 20px;
+            border: 2px solid #00F2FF;
+            background: #1A1F26;
+            color: #f1f5f9;
+            padding: 0 20px;
+            font-size: 14px;
+        }
+
+        .search-input::placeholder {
+            color: #64748b;
+        }
+
+        .search-btn {
+            height: 40px;
+            padding: 0 25px;
+            border-radius: 20px;
+            border: none;
+            background: #00F2FF;
+            color: #0B0E14;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .search-btn:hover {
+            background: rgba(0, 242, 255, 0.8);
+        }
+
+        .top-actions {
+            margin-left: auto;
+            display: flex;
+            gap: 10px;
+        }
+
+        .action-btn {
+            width: 40px;
+            height: 40px;
+            border-radius: 20px;
+            border: none;
+            background: #1A1F26;
+            color: white;
+            font-size: 18px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .action-btn:hover {
+            background: rgba(0, 242, 255, 0.3);
+        }
+
+        .action-btn.exit {
+            background: #FF3D71;
+        }
+
+        .action-btn.exit:hover {
+            background: #E63462;
+        }
+
+        /* Info Cards Row */
+        .info-cards {
+            grid-column: 1 / -1;
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+            padding: 10px 15px 5px 15px;
+        }
+
+        .info-card {
+            background: #1A1F26;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            padding: 15px;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .info-card-icon {
+            font-size: 32px;
+        }
+
+        .info-card-content {
+            flex: 1;
+        }
+
+        .info-card-title {
+            font-size: 11px;
+            color: #94a3b8;
+            margin-bottom: 5px;
+        }
+
+        .info-card-value {
+            font-size: 24px;
+            font-weight: bold;
+        }
+
+        .info-card.weather .info-card-value {
+            color: #00F2FF;
+        }
+
+        .info-card.aqi .info-card-value {
+            color: #00FF95;
+        }
+
+        .info-card.mask .info-card-value {
+            color: #8b5cf6;
+        }
+
+        .info-card.realfeel .info-card-value {
+            color: #06b6d4;
+        }
+
+        .info-card-subgrid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-top: 4px;
+            font-size: 10px;
+            color: #64748b;
+        }
+
+        .subgrid-item {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            white-space: nowrap;
+        }
+
+        /* Main Content Area */
+        .map-panel {
+            grid-row: 3;
+            grid-column: 1;
+            background: #1A1F26;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            margin: 5px 7.5px 10px 15px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .panel-header {
+            padding: 15px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            font-weight: bold;
+            font-size: 14px;
+        }
+
+        #map {
+            flex: 1;
+            margin: 10px;
+            border-radius: 8px;
+        }
+
+        .forecast-panel {
+            grid-row: 3;
+            grid-column: 2;
+            background: #1A1F26;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            margin: 5px 15px 10px 7.5px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .forecast-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 15px;
+        }
+
+        .forecast-content::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .forecast-content::-webkit-scrollbar-track {
+            background: #0B0E14;
+            border-radius: 4px;
+        }
+
+        .forecast-content::-webkit-scrollbar-thumb {
+            background: rgba(0, 242, 255, 0.3);
+            border-radius: 4px;
+        }
+
+        .forecast-content::-webkit-scrollbar-thumb:hover {
+            background: rgba(0, 242, 255, 0.5);
+        }
+
+        /* Action Cards Row - Premium Footer */
+        .action-cards {
+            grid-column: 1 / -1;
+            grid-row: 4;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 15px;
+            padding: 10px 20px;
+            align-items: center;
+            background: rgba(11, 14, 20, 0.9);
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            z-index: 100;
+        }
+
+        .action-card {
+            height: 65px;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: white;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            text-decoration: none;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .action-card:hover {
+            transform: translateY(-5px);
+            border-color: rgba(255, 255, 255, 0.2);
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.4);
+        }
+
+        .action-card:active {
+            transform: translateY(0);
+        }
+
+        .action-card-title {
+            font-size: 14px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            z-index: 1;
+        }
+
+        .action-card-subtitle {
+            font-size: 10px;
+            color: rgba(241, 245, 249, 0.7);
+            font-weight: 500;
+            z-index: 1;
+        }
+
+        /* Specific Button Themes (Refined: Dark Slate + Colored Icons) */
+        .action-card {
+            background: #1A1F26;
+        }
+
+        /* Override specific classes to remove previous gradients and set text/icon colors */
+        .action-card.routes {
+            background: #1A1F26;
+        }
+
+        .action-card.routes .action-card-title {
+            color: #00FF95;
+        }
+
+        .action-card.routes:hover {
+            background: #252b36;
+        }
+
+        .action-card.industry {
+            background: #1A1F26;
+        }
+
+        .action-card.industry .action-card-title {
+            color: #FF3D71;
+        }
+
+        .action-card.industry:hover {
+            background: #252b36;
+        }
+
+        .action-card.airscore {
+            background: #1A1F26;
+        }
+
+        .action-card.airscore .action-card-title {
+            color: #00F2FF;
+        }
+
+        .action-card.airscore:hover {
+            background: #252b36;
+        }
+
+        .action-card.view3d {
+            background: #1A1F26;
+        }
+
+        .action-card.view3d .action-card-title {
+            color: #A855F7;
+        }
+
+        .action-card.view3d:hover {
+            background: #252b36;
+        }
+
+        /* Forecast Items */
+        .forecast-item {
+            background: #0B0E14;
+            border-radius: 8px;
+            padding: 12px;
+            margin-bottom: 10px;
+        }
+
+        .forecast-item h3 {
+            font-size: 13px;
+            color: #00F2FF;
+            margin-bottom: 8px;
+        }
+
+        .forecast-item p {
+            font-size: 12px;
+            color: #cbd5e1;
+            line-height: 1.5;
+        }
+
+        /* Tabs */
+        .tabs {
+            display: flex;
+            background: #1A1F26;
+            padding: 8px;
+            gap: 8px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .tab-btn {
+            flex: 1;
+            padding: 8px;
+            border: none;
+            background: transparent;
+            color: #94a3b8;
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: 700;
+            border-radius: 8px;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .tab-btn.active {
+            background: #00F2FF;
+            color: #0B0E14;
+            box-shadow: 0 4px 12px rgba(0, 242, 255, 0.4);
+        }
+
+        .tab-btn:hover:not(.active) {
+            background: rgba(255, 255, 255, 0.05);
+            color: #f1f5f9;
+        }
+
+        .tab-content {
+            display: none;
+            padding: 15px;
+            animation: fadeIn 0.3s;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(5px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* Detailed Visuals */
+        .trend-bar-container {
+            display: flex;
+            align-items: flex-end;
+            gap: 2px;
+            height: 100px;
+            margin: 15px 0;
+            padding-bottom: 5px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .trend-bar {
+            flex: 1;
+            background: #00F2FF;
+            transition: height 0.5s;
+            border-radius: 2px 2px 0 0;
+            position: relative;
+        }
+
+        .trend-bar:hover {
+            background: rgba(0, 242, 255, 0.7);
+        }
+
+        .pollutant-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            margin-bottom: 15px;
+        }
+
+        .pollutant-card {
+            background: #0B0E14;
+            padding: 8px;
+            border-radius: 6px;
+            text-align: center;
+        }
+
+        /* Loading State */
+        .loading {
+            opacity: 0.5;
+            pointer-events: none;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="dashboard">
+        <!-- Top Navigation Bar -->
+        <div class="top-bar">
+            <div class="logo">🌍 ClimaFlow</div>
+            <div class="search-container">
+                <input type="text" class="search-input" id="searchInput" placeholder="🔍 Search any location..." />
+                <button class="search-btn" onclick="searchLocation()">Search</button>
+            </div>
+            <div class="top-actions">
+                <button class="action-btn" onclick="toggleSidebar()" title="Menu">☰</button>
+                <button class="action-btn" onclick="alert('Voice feature coming soon!')" title="Voice">🎤</button>
+                <button class="action-btn exit" onclick="window.close()" title="Exit">✖</button>
+            </div>
+        </div>
+
+        <!-- Sidebar Drawer -->
+        <div id="sidebarDrawer"
+            style="position: fixed; top: 70px; right: -350px; width: 320px; height: calc(100vh - 70px); background: #1A1F26; border-left: 1px solid rgba(255, 255, 255, 0.1); transition: right 0.3s ease; z-index: 1000; padding: 20px; display: flex; flex-direction: column;">
+            <h3
+                style="color: #f1f5f9; margin-bottom: 20px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); padding-bottom: 10px;">
+                More Tools</h3>
+
+            <!-- AI Chat Lite -->
+            <div
+                style="flex: 1; display: flex; flex-direction: column; margin-bottom: 20px; background: #0B0E14; border-radius: 8px; padding: 10px;">
+                <h4 style="color: #00F2FF; font-size: 14px; margin-bottom: 10px;">🤖 AI Assistant</h4>
+                <div id="chatOutput"
+                    style="flex: 1; overflow-y: auto; font-size: 12px; color: #cbd5e1; margin-bottom: 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.1);">
+                    <p><i>Ask me about air quality...</i></p>
+                </div>
+                <div style="display: flex; gap: 5px;">
+                    <input type="text" id="chatInput" placeholder="Ask anything..."
+                        style="flex: 1; background: #1A1F26; border: 1px solid rgba(0, 242, 255, 0.3); color: white; padding: 5px; border-radius: 4px;">
+                    <button onclick="sendChat()"
+                        style="background: #00F2FF; border: none; color: #0B0E14; padding: 5px 10px; border-radius: 4px; cursor: pointer; font-weight: bold;">➤</button>
+                </div>
+            </div>
+
+            <!-- Legacy Feature Buttons -->
+            <div style="display: grid; gap: 10px;">
+                <button onclick="window.location.href='/safepath'"
+                    style="background: #1A1F26; color: white; border: 1px solid rgba(0, 242, 255, 0.2); padding: 12px; border-radius: 8px; text-align: left; cursor: pointer; display: flex; align-items: center; gap: 10px; transition: background 0.2s;">
+                    <span>🛤️</span> Safe Path (Routes)
+                </button>
+                <button onclick="openCommuteCalc()"
+                    style="background: #1A1F26; color: white; border: 1px solid rgba(0, 242, 255, 0.2); padding: 12px; border-radius: 8px; text-align: left; cursor: pointer; display: flex; align-items: center; gap: 10px; transition: background 0.2s;">
+                    <span>🚲</span> Commute Calculator
+                </button>
+                <button onclick="openSmellReport()"
+                    style="background: #1A1F26; color: white; border: 1px solid rgba(0, 242, 255, 0.2); padding: 12px; border-radius: 8px; text-align: left; cursor: pointer; display: flex; align-items: center; gap: 10px; transition: background 0.2s;">
+                    <span>👃</span> Report Smell
+                </button>
+                <button onclick="openSymptomTracker()"
+                    style="background: #1A1F26; color: white; border: 1px solid rgba(0, 242, 255, 0.2); padding: 12px; border-radius: 8px; text-align: left; cursor: pointer; display: flex; align-items: center; gap: 10px; transition: background 0.2s;">
+                    <span>🩺</span> Symptom Check
+                </button>
+            </div>
+
+            <div style="margin-top: auto; font-size: 11px; color: #64748b; text-align: center;">
+                ClimaFlow v2.0
+            </div>
+        </div>
+
+        <!-- Info Cards -->
+        <div class="info-cards">
+            <div class="info-card weather">
+                <div class="info-card-icon">🌡️</div>
+                <div class="info-card-content">
+                    <div class="info-card-title">Current Weather</div>
+                    <div class="info-card-value" id="weatherValue">--°C</div>
+                    <div class="info-card-subgrid">
+                        <div class="subgrid-item">💧 <span id="weatherHum">--</span>%</div>
+                        <div class="subgrid-item">💨 <span id="weatherWind">--</span>km/h</div>
+                    </div>
+                    <button onclick="switchTab('weather', this)"
+                        style="margin-top:8px; background:rgba(255,255,255,0.1); border:1px solid #475569; color:#94a3b8; padding:2px 8px; border-radius:4px; font-size:10px; cursor:pointer; width:100%;">View
+                        Details ↗</button>
+                </div>
+            </div>
+            <div class="info-card aqi">
+                <div class="info-card-icon">💨</div>
+                <div class="info-card-content">
+                    <div class="info-card-title">Air Quality Index</div>
+                    <div class="info-card-value" id="aqiValue">--</div>
+                    <div class="info-card-subgrid">
+                        <div class="subgrid-item">PM2.5: <span id="aqiPM25">--</span></div>
+                        <div class="subgrid-item">PM10: <span id="aqiPM10">--</span></div>
+                    </div>
+                    <button onclick="switchTab('aqi', this)"
+                        style="margin-top:8px; background:rgba(255,255,255,0.1); border:1px solid #475569; color:#94a3b8; padding:2px 8px; border-radius:4px; font-size:10px; cursor:pointer; width:100%;">Detailed
+                        & 72h ↗</button>
+                </div>
+            </div>
+            <div class="info-card mask">
+                <div class="info-card-icon">😷</div>
+                <div class="info-card-content">
+                    <div class="info-card-title">Mask Mode</div>
+                    <div class="info-card-value" id="maskValue">N/A</div>
+                    <div class="info-card-subgrid">
+                        <div class="subgrid-item" id="maskRisk">Risk: --</div>
+                        <div class="subgrid-item" id="maskMain">--</div>
+                    </div>
+                    <button onclick="switchTab('tools', this)"
+                        style="margin-top:8px; background:rgba(255,255,255,0.1); border:1px solid #475569; color:#94a3b8; padding:2px 8px; border-radius:4px; font-size:10px; cursor:pointer; width:100%;">Safety
+                        Tools ↗</button>
+                </div>
+            </div>
+            <div class="info-card realfeel">
+                <div class="info-card-icon">🌡️</div>
+                <div class="info-card-content">
+                    <div class="info-card-title">Real-Feel</div>
+                    <div class="info-card-value" id="realfeelValue">--/10</div>
+                    <div class="info-card-subgrid">
+                        <div class="subgrid-item">Stress Index</div>
+                        <div class="subgrid-item" id="realfeelInterpretation">--</div>
+                    </div>
+                    <button onclick="switchTab('aqi', this)"
+                        style="margin-top:8px; background:rgba(255,255,255,0.1); border:1px solid #475569; color:#94a3b8; padding:2px 8px; border-radius:4px; font-size:10px; cursor:pointer; width:100%;">Detailed
+                        Stress ↗</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Map Panel -->
+        <div class="map-panel">
+            <div class="panel-header">🗺️ Map View</div>
+            <div id="map"></div>
+        </div>
+
+        <!-- Intelligence Panel (Replaces Forecast Panel) -->
+        <div class="forecast-panel">
+            <div class="tabs">
+                <button class="tab-btn active" onclick="switchTab('weather', this)">🌤️ Weather</button>
+                <button class="tab-btn" onclick="switchTab('aqi', this)">💨 Air Quality</button>
+                <button class="tab-btn" onclick="switchTab('tools', this)">🛠️ Tools</button>
+            </div>
+
+            <div class="forecast-content">
+                <!-- Weather Tab -->
+                <div id="tab-weather" class="tab-content active">
+                    <div class="forecast-item">
+                        <h3>Current Conditions</h3>
+                        <p id="current-brief">Search for a location to see details.</p>
+                    </div>
+                </div>
+
+                <!-- AQI Tab -->
+                <div id="tab-aqi" class="tab-content">
+                    <div class="forecast-item">
+                        <h3>Air Quality Analysis</h3>
+                        <p>Detailed pollutant breakdown will appear here.</p>
+                    </div>
+                </div>
+
+                <!-- Tools Tab (Legacy Features) -->
+                <div id="tab-tools" class="tab-content">
+                    <div style="display: grid; gap: 10px;">
+                        <button onclick="openCommuteCalc()"
+                            style="background: #334155; color: white; border: none; padding: 12px; border-radius: 8px; text-align: left; cursor: pointer; display: flex; align-items: center; gap: 10px;">
+                            <span>🚲</span> Commute Calculator
+                        </button>
+                        <button onclick="openSmellReport()"
+                            style="background: #334155; color: white; border: none; padding: 12px; border-radius: 8px; text-align: left; cursor: pointer; display: flex; align-items: center; gap: 10px;">
+                            <span>👃</span> Report Smell
+                        </button>
+                        <button onclick="openSymptomTracker()"
+                            style="background: #334155; color: white; border: none; padding: 12px; border-radius: 8px; text-align: left; cursor: pointer; display: flex; align-items: center; gap: 10px;">
+                            <span>🩺</span> Symptom Check
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Action Cards -->
+        <div class="action-cards">
+            <button class="action-card routes" onclick="window.location.href='/safepath'">
+                <div class="action-card-title">🗺️ Routes</div>
+                <div class="action-card-subtitle">Safe Navigation</div>
+            </button>
+            <button class="action-card industry" onclick="showIndustry()">
+                <div class="action-card-title">🏭 Industry</div>
+                <div class="action-card-subtitle">Attribution</div>
+            </button>
+            <button class="action-card airscore" onclick="showAirScore()">
+                <div class="action-card-title">🏠 Air Score</div>
+                <div class="action-card-subtitle">Real Estate</div>
+            </button>
+        </div>
+    </div>
+
+    <!-- Generic Info Modal -->
+    <div id="infoModal"
+        style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 2000; align-items: center; justify-content: center;">
+        <div
+            style="background: #1A1F26; padding: 25px; border-radius: 12px; max-width: 500px; width: 90%; border: 1px solid rgba(255, 255, 255, 0.1);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                <h2 id="modalTitle" style="color: #00F2FF; font-size: 18px;">Title</h2>
+                <button onclick="document.getElementById('infoModal').style.display='none'"
+                    style="background: none; border: none; color: #94a3b8; font-size: 20px; cursor: pointer;">✖</button>
+            </div>
+            <div id="modalContent" style="color: #cbd5e1; font-size: 14px; line-height: 1.6;">
+                Content...
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let map;
+        let currentMarker = null;
+        let currentLocation = null;
+        let industrialMarkers = [];
+        let infoWindow = null;
+
+        function initMap() {
+            const defaultLoc = { lat: 12.97, lng: 77.59 };
+            map = new google.maps.Map(document.getElementById("map"), {
+                zoom: 12,
+                center: defaultLoc,
+                disableDefaultUI: false,
+                styles: [
+                    { elementType: "geometry", stylers: [{ color: "#242f3e" }] },
+                    { elementType: "labels.text.stroke", stylers: [{ color: "#242f3e" }] },
+                    { elementType: "labels.text.fill", stylers: [{ color: "#746855" }] },
+                    {
+                        featureType: "administrative.locality",
+                        elementType: "labels.text.fill",
+                        stylers: [{ color: "#d59563" }],
+                    },
+                    {
+                        featureType: "poi",
+                        elementType: "labels.text.fill",
+                        stylers: [{ color: "#d59563" }],
+                    },
+                    {
+                        featureType: "poi.park",
+                        elementType: "geometry",
+                        stylers: [{ color: "#263c3f" }],
+                    },
+                    {
+                        featureType: "poi.park",
+                        elementType: "labels.text.fill",
+                        stylers: [{ color: "#6b9a76" }],
+                    },
+                    {
+                        featureType: "road",
+                        elementType: "geometry",
+                        stylers: [{ color: "#38414e" }],
+                    },
+                    {
+                        featureType: "road",
+                        elementType: "geometry.stroke",
+                        stylers: [{ color: "#212a37" }],
+                    },
+                    {
+                        featureType: "road",
+                        elementType: "labels.text.fill",
+                        stylers: [{ color: "#9ca5b3" }],
+                    },
+                    {
+                        featureType: "road.highway",
+                        elementType: "geometry",
+                        stylers: [{ color: "#746855" }],
+                    },
+                    {
+                        featureType: "road.highway",
+                        elementType: "geometry.stroke",
+                        stylers: [{ color: "#1f2835" }],
+                    },
+                    {
+                        featureType: "road.highway",
+                        elementType: "labels.text.fill",
+                        stylers: [{ color: "#f3d19c" }],
+                    },
+                    {
+                        featureType: "water",
+                        elementType: "geometry",
+                        stylers: [{ color: "#17263c" }],
+                    },
+                    {
+                        featureType: "water",
+                        elementType: "labels.text.fill",
+                        stylers: [{ color: "#515c6d" }],
+                    },
+                    {
+                        featureType: "water",
+                        elementType: "labels.text.stroke",
+                        stylers: [{ color: "#17263c" }],
+                    },
+                ],
+            });
+
+            infoWindow = new google.maps.InfoWindow();
+
+            // Auto-locate
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    (position) => {
+                        const pos = {
+                            lat: position.coords.latitude,
+                            lng: position.coords.longitude,
+                        };
+
+                        currentLocation = { lat: pos.lat, lon: pos.lng };
+
+                        map.setCenter(pos);
+                        map.setZoom(14);
+
+                        if (currentMarker) currentMarker.setMap(null);
+                        currentMarker = new google.maps.Marker({
+                            position: pos,
+                            map: map,
+                            title: "Your Location",
+                            animation: google.maps.Animation.DROP,
+                            icon: 'http://maps.google.com/mapfiles/ms/icons/blue-dot.png'
+                        });
+
+                        // Update all cards
+                        updateWeatherCard(pos.lat, pos.lng);
+                        updateAQICard(pos.lat, pos.lng);
+                        updateMaskCard(pos.lat, pos.lng);
+                        updateRealFeelCard(pos.lat, pos.lng);
+                        updateForecast(pos.lat, pos.lng);
+                    },
+                    (error) => {
+                        console.log("Geolocation failed: " + error.message);
+                    }
+                );
+            }
+        }
+
+        // Action card functions
+        async function showIndustry() {
+            if (!currentLocation) {
+                alert('Please search for a location first');
+                return;
+            }
+
+            try {
+                const response = await fetch(`/api/industrial/sources?lat=${currentLocation.lat}&lon=${currentLocation.lon}`);
+                const data = await response.json();
+
+                let content = '<h3>🏭 Industrial Sources Nearby</h3><br>';
+
+                // Clear existing markers
+                industrialMarkers.forEach(m => m.setMap(null));
+                industrialMarkers = [];
+
+                if (data.sources && data.sources.length > 0) {
+                    data.sources.forEach(source => {
+                        content += `<b>• ${source.name}</b> (${source.type})<br>`;
+                        content += `Distance: ${source.distance_km.toFixed(1)}km<br>`;
+                        content += `Impact: ${source.pollution_contribution}%<br><br>`;
+
+                        // Add circle marker
+                        const circle = new google.maps.Circle({
+                            strokeColor: "#FF0000",
+                            strokeOpacity: 0.8,
+                            strokeWeight: 2,
+                            fillColor: "#FF0000",
+                            fillOpacity: 0.35,
+                            map: map,
+                            center: { lat: source.lat, lng: source.lon },
+                            radius: 800 // meters
+                        });
+
+                        const marker = new google.maps.Marker({
+                            position: { lat: source.lat, lng: source.lon },
+                            map: map,
+                            title: `${source.name} (${source.type})`,
+                            icon: 'http://maps.google.com/mapfiles/ms/icons/red-dot.png'
+                        });
+
+                        marker.addListener("click", () => {
+                            infoWindow.setContent(`<b>${source.name}</b><br>${source.type}`);
+                            infoWindow.open(map, marker);
+                        });
+
+                        industrialMarkers.push(circle);
+                        industrialMarkers.push(marker);
+                    });
+                } else {
+                    content += "No major industrial sources detected nearby.";
+                }
+
+                showModal("Industrial Attribution", content);
+
+            } catch (error) {
+                console.error('Industry error:', error);
+                alert('Failed to fetch industrial data');
+            }
+        }
+
+        async function showAirScore() {
+            if (!currentLocation) {
+                alert('Please search for a location first');
+                return;
+            }
+
+            try {
+                const response = await fetch(`/api/realestate/air-score?lat=${currentLocation.lat}&lon=${currentLocation.lon}`);
+                const data = await response.json();
+
+                let content = `<div style="text-align: center; margin-bottom: 20px;">
+                    <div style="font-size: 48px; font-weight: bold; color: #06b6d4;">${data.air_score}/100</div>
+                    <div style="font-size: 16px; color: #94a3b8;">Air Quality Score</div>
+                </div>`;
+
+                content += `<b>Rating:</b> ${data.rating || 'Unknown'}<br>`;
+                content += `<b>10-Year Trend:</b> ${data['10_year_trend'] || 'Stable'}<br><br>`;
+                content += `<b>Recommendation:</b><br>${data.recommendation || 'N/A'}`;
+
+                showModal("🏠 Real Estate Air Score", content);
+
+            } catch (error) {
+                console.error('Air Score error:', error);
+                alert('Failed to fetch Air Score');
+            }
+        }
+
+        function open3DView() {
+            if (currentLocation) {
+                const nameParam = currentLocation.name ? `&name=${encodeURIComponent(currentLocation.name)}` : '';
+                window.location.href = `/3dview?lat=${currentLocation.lat}&lon=${currentLocation.lon}${nameParam}`;
+            } else {
+                window.location.href = '/3dview';
+            }
+        }
+
+        function showModal(title, content) {
+            document.getElementById('modalTitle').textContent = title;
+            document.getElementById('modalContent').innerHTML = content;
+            const modal = document.getElementById('infoModal');
+            modal.style.display = 'flex';
+
+            // Close on click outside
+            modal.onclick = function (event) {
+                if (event.target === modal) {
+                    modal.style.display = "none";
+                }
+            }
+        }
+
+        // Search location
+        async function searchLocation() {
+            const query = document.getElementById('searchInput').value;
+            if (!query) return;
+
+            try {
+                // Geocode using backend proxy
+                const geoResponse = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
+                const geoData = await geoResponse.json();
+
+                if (geoData.length === 0) {
+                    alert('Location not found');
+                    return;
+                }
+
+                const location = geoData[0];
+                const lat = parseFloat(location.lat);
+                const lon = parseFloat(location.lon);
+
+                currentLocation = { lat, lon, name: query };
+
+                // Update map
+                const pos = { lat: lat, lng: lon };
+                map.setCenter(pos);
+                map.setZoom(13);
+
+                if (currentMarker) currentMarker.setMap(null);
+                currentMarker = new google.maps.Marker({
+                    position: pos,
+                    map: map,
+                    title: query,
+                    animation: google.maps.Animation.DROP
+                });
+
+                // Update cards
+                updateWeatherCard(lat, lon);
+                updateAQICard(lat, lon);
+                updateMaskCard(lat, lon);
+                updateRealFeelCard(lat, lon);
+                // updateIndustry(lat, lon); // Keeping markers separate to avoid modal spam
+
+                // Update Detailed Forecast Panel
+                updateForecastDetailed(lat, lon);
+                updateAQIPanel(lat, lon);
+
+            } catch (error) {
+                console.error('Search error:', error);
+                alert('Search failed');
+            }
+        }
+
+        // Update cards
+        async function updateWeatherCard(lat, lon) {
+            try {
+                const response = await fetch(`/api/weather?lat=${lat}&lon=${lon}`);
+                const data = await response.json();
+                if (data.temperature !== undefined) {
+                    document.getElementById('weatherValue').textContent = `${Math.round(data.temperature)}°C`;
+                    document.getElementById('weatherHum').textContent = data.humidity;
+                    document.getElementById('weatherWind').textContent = Math.round(data.wind_speed * 3.6); // km/h
+                }
+            } catch (error) {
+                console.error('Weather error:', error);
+            }
+        }
+
+        async function updateAQICard(lat, lon) {
+            try {
+                const response = await fetch(`/api/aqi?lat=${lat}&lon=${lon}`);
+                const data = await response.json();
+                if (data.aqi) {
+                    document.getElementById('aqiValue').textContent = data.aqi;
+                    if (data.components) {
+                        document.getElementById('aqiPM25').textContent = Math.round(data.components.pm2_5);
+                        document.getElementById('aqiPM10').textContent = Math.round(data.components.pm10);
+                    }
+                }
+            } catch (error) {
+                console.error('AQI error:', error);
+            }
+        }
+
+        async function updateMaskCard(lat, lon) {
+            try {
+                const response = await fetch(`/api/mask-recommendation?lat=${lat}&lon=${lon}`);
+                const data = await response.json();
+                if (data.mask_type) {
+                    document.getElementById('maskValue').textContent = data.mask_type.split(' ')[0];
+                    document.getElementById('maskRisk').textContent = `Risk: ${data.risk_level.toUpperCase()}`;
+                    document.getElementById('maskMain').textContent = data.dominant_pollutant;
+                }
+            } catch (error) {
+                console.error('Mask error:', error);
+            }
+        }
+
+        async function updateRealFeelCard(lat, lon) {
+            try {
+                const response = await fetch(`/api/respiratory-stress?lat=${lat}&lon=${lon}`);
+                const data = await response.json();
+                if (data.comfort_score) {
+                    document.getElementById('realfeelValue').textContent = `${data.comfort_score}/10`;
+                    document.getElementById('realfeelInterpretation').textContent = data.interpretation.split('(')[0].trim();
+                }
+            } catch (error) {
+                console.error('Real-feel error:', error);
+            }
+        }
+
+        async function updateForecast(lat, lon) {
+            const content = document.getElementById('forecastContent');
+            content.innerHTML = '<div class="forecast-item"><h3>Loading forecast...</h3></div>';
+
+            try {
+                const response = await fetch(`/api/forecast?lat=${lat}&lon=${lon}`);
+                const data = await response.json();
+
+                let html = '';
+
+                if (data.list && data.list.length > 0) {
+                    const current = data.list[0];
+                    const temp = Math.round(current.main.temp);
+                    const humidity = current.main.humidity;
+                    const wind = Math.round(current.wind.speed * 3.6); // m/s to km/h
+                    const description = current.weather[0].description;
+
+                    // Current Conditions
+                    html += `
+                        <div class="forecast-item">
+                            <h3>Current Conditions</h3>
+                            <p>Temperature: ${temp}°C<br>
+                               Condition: ${description}<br>
+                               Humidity: ${humidity}%<br>
+                               Wind: ${wind} km/h</p>
+                        </div>
+                    `;
+
+                    // 3-Day Forecast
+                    html += `<div class="forecast-item"><h3>3-Day Forecast</h3>`;
+                    // Process every 8th item (approx 24h)
+                    for (let i = 1; i <= 3; i++) {
+                        if (data.list[i * 8]) {
+                            const day = data.list[i * 8];
+                            const date = new Date(day.dt * 1000).toLocaleDateString('en-US', { weekday: 'short' });
+                            html += `<p>${date}: ${Math.round(day.main.temp)}°C, ${day.weather[0].main}</p>`;
+                        }
+                    }
+                    html += `</div>`;
+
+                } else {
+                    html += '<div class="forecast-item"><p>No forecast data available</p></div>';
+                }
+
+                content.innerHTML = html;
+
+            } catch (error) {
+                console.error('Forecast error:', error);
+                content.innerHTML = '<div class="forecast-item"><h3>Error loading forecast</h3></div>';
+            }
+        }
+
+        // Action card functions
+        // The original showIndustry function was replaced with the Google Maps version.
+        // The onclick for the industry button now calls the new showIndustry() directly.
+        // The original showAirScore function was kept, and the onclick for the airscore button calls it directly.
+
+        // Enter key search
+        document.getElementById('searchInput').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') searchLocation();
+        });
+
+        // Initialize map on load - Handled by Google Maps Callback
+        // window.onload = initMap; 
+
+        // ================= SIDEBAR & TOOLS =================
+
+        function toggleSidebar() {
+            const sidebar = document.getElementById('sidebarDrawer');
+            if (sidebar.style.right === '0px') {
+                sidebar.style.right = '-350px';
+            } else {
+                sidebar.style.right = '0px';
+            }
+        }
+
+        // --- AI Chat ---
+        async function sendChat() {
+            const input = document.getElementById('chatInput');
+            const output = document.getElementById('chatOutput');
+            const msg = input.value.trim();
+            if (!msg) return;
+
+            // User msg
+            output.innerHTML += `<p style="color: #60a5fa; margin-top: 5px;"><b>You:</b> ${msg}</p>`;
+            input.value = '';
+
+            // Loading
+            const thinking = document.createElement('p');
+            thinking.id = 'thinking';
+            thinking.style.cssText = "color: #94a3b8; font-style: italic;";
+            thinking.textContent = "Thinking...";
+            output.appendChild(thinking);
+            output.scrollTop = output.scrollHeight;
+
+            try {
+                const response = await fetch('/api/ai/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ message: msg })
+                });
+                const data = await response.json();
+
+                // Remove thinking
+                thinking.remove();
+
+                // AI reply
+                output.innerHTML += `<p style="color: #cbd5e1; margin-top: 5px;"><b>AI:</b> ${data.reply}</p>`;
+                output.scrollTop = output.scrollHeight;
+
+            } catch (error) {
+                console.error(error);
+                thinking.textContent = "Error connecting to AI.";
+            }
+        }
+
+        // Helper to handle Enter key in chat
+        document.getElementById('chatInput').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') sendChat();
+        });
+
+        // --- Commute Calculator ---
+        function openCommuteCalc() {
+            const content = `
+                <div style="text-align: center;">
+                    <p style="color: #94a3b8; font-size: 13px;">Estimate pollutants inhaled during your commute.</p>
+                    <br>
+                    <div style="text-align: left; background: #334155; padding: 10px; border-radius: 8px; margin-bottom: 10px;">
+                        <label>Transport Mode:</label><br>
+                        <select id="commuteMode" style="padding: 8px; width: 100%; margin-top: 5px; background: #1e293b; color: white; border: none; border-radius: 4px;">
+                            <option value="cycling">Cycling (Heavy Breathing)</option>
+                            <option value="walking">Walking (Moderate)</option>
+                            <option value="driving">Driving (Light)</option>
+                            <option value="bus">Public Transit</option>
+                        </select>
+                    </div>
+                    <div style="text-align: left; background: #334155; padding: 10px; border-radius: 8px; margin-bottom: 15px;">
+                        <label>Duration (minutes):</label><br>
+                        <input type="number" id="commuteDuration" value="30" style="padding: 8px; width: 100%; margin-top: 5px; background: #1e293b; color: white; border: none; border-radius: 4px;">
+                    </div>
+                    <button onclick="calculateCommute()" style="background: #3b82f6; color: white; border: none; padding: 10px; width: 100%; border-radius: 4px; cursor: pointer; font-weight: bold;">Calculate Dose</button>
+                    <div id="commuteResult" style="margin-top: 15px; font-weight: bold; color: #facc15; min-height: 40px;"></div>
+                </div>
+            `;
+            showModal("🚲 Commute Breath Calculator", content);
+        }
+
+        function calculateCommute() {
+            const mode = document.getElementById('commuteMode').value;
+            const duration = parseFloat(document.getElementById('commuteDuration').value) || 0;
+
+            // Logic: Volume (m3/h) * Time (hours) * Conc (ug/m3)
+            const volMap = { cycling: 2.5, walking: 1.0, driving: 0.5, bus: 0.6 };
+            const volume = volMap[mode] * (duration / 60);
+
+            // Assume Average PM2.5 of 45 ug/m3 (moderate day)
+            const pm25 = 45;
+            const dose = volume * pm25;
+            const cigs = dose / 22; // Rule of thumb: 22ug PM2.5 ~ 1 cigarette
+
+            document.getElementById('commuteResult').innerHTML = `
+                Inhaled PM2.5: ${dose.toFixed(1)} µg<br>
+                <span style="font-size: 18px; color: #ef4444;">Equivalent to smoking ${cigs.toFixed(1)} cigarettes 🚬</span>
+            `;
+        }
+
+        // --- Smell Report ---
+        function openSmellReport() {
+            const content = `
+                <div style="text-align: center;">
+                    <p style="color: #94a3b8;">Smell something foul? Report it to warn others.</p>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 15px 0;">
+                        <button onclick="submitSmell('Burning')" style="background: #ef4444; color: white; padding: 15px; border: none; border-radius: 8px; cursor: pointer;">🔥 Burning</button>
+                        <button onclick="submitSmell('Chemical')" style="background: #8b5cf6; color: white; padding: 15px; border: none; border-radius: 8px; cursor: pointer;">🧪 Chemical</button>
+                        <button onclick="submitSmell('Sewage')" style="background: #84cc16; color: white; padding: 15px; border: none; border-radius: 8px; cursor: pointer;">💩 Sewage</button>
+                        <button onclick="submitSmell('Rotten')" style="background: #f59e0b; color: white; padding: 15px; border: none; border-radius: 8px; cursor: pointer;">🥚 Rotten</button>
+                    </div>
+                </div>
+            `;
+            showModal("👃 Report Odor", content);
+        }
+
+        async function submitSmell(type) {
+            if (!currentLocation) {
+                alert("Please enable location to report smells.");
+                return;
+            }
+            // Mock API call
+            try {
+                await fetch('/api/odor/report', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        type: type,
+                        lat: currentLocation.lat,
+                        lon: currentLocation.lon
+                    })
+                });
+                alert(`Reported ${type} smell at your location. Thanks for contributing!`);
+                document.getElementById('infoModal').style.display = 'none';
+            } catch (e) {
+                alert("Simulated Report Submitted (API might be offline)");
+            }
+        }
+
+        // --- Symptom Tracker ---
+        function openSymptomTracker() {
+            const content = `
+                <div>
+                    <p style="color: #94a3b8;">Track pollution-related symptoms.</p>
+                    <div style="margin: 15px 0;">
+                        <label><input type="checkbox" id="sym_cough"> Coughing</label><br>
+                        <label><input type="checkbox" id="sym_eyes"> Irritated Eyes</label><br>
+                        <label><input type="checkbox" id="sym_breath"> Shortness of Breath</label><br>
+                        <label><input type="checkbox" id="sym_head"> Headache</label><br>
+                    </div>
+                    <button onclick="alert('Symptoms logged. Health Report: Monitor AQI, it is slightly elevated.')" style="background: #3b82f6; width: 100%; padding: 10px; border: none; border-radius: 4px; color: white; cursor: pointer;">Log Symptoms</button>
+                </div>
+            `;
+            showModal("🩺 Health Check", content);
+        }
+        // --- Detailed Weather Report ---
+        async function showWeatherDetails() {
+            if (!currentLocation) return alert("Search location first");
+            try {
+                const res = await fetch(`/api/forecast?lat=${currentLocation.lat}&lon=${currentLocation.lon}`);
+                const data = await res.json();
+
+                let content = `<div style='text-align:center;'>`;
+
+                // Hourly Chart (Next 24h)
+                content += `<h3>24-Hour Trend</h3>
+                 <div style='display:flex; height:100px; align-items:flex-end; gap:4px; margin:20px 0; justify-content:center;'>`;
+                data.list.slice(0, 8).forEach(item => {
+                    const temp = Math.round(item.main.temp);
+                    const time = new Date(item.dt * 1000).getHours();
+                    const h = Math.max(20, (temp) * 3);
+                    content += `
+                        <div style='flex:1; max-width:30px; display:flex; flex-direction:column; align-items:center;'>
+                            <span style='font-size:10px; color:#cbd5e1;'>${temp}°</span>
+                            <div style='width:100%; background:#3b82f6; height:${h}px; border-radius:2px 2px 0 0;'></div>
+                            <span style='font-size:9px; color:#64748b; margin-top:2px;'>${time}h</span>
+                        </div>`;
+                });
+                content += `</div>`;
+
+                // 5-Day List (Extrapolated logic for "7-Day" request if needed, but sticking to real data is better)
+                content += `<h3>5-Day Forecast</h3>
+                 <table style='width:100%; text-align:left; margin-top:15px; border-collapse: collapse;'>
+                    <tr style='border-bottom:1px solid #334155; color:#94a3b8; font-size:12px;'><th style='padding:5px;'>Day</th><th>Cond</th><th>Temp</th><th>Wind</th></tr>`;
+
+                const dailyMap = {};
+                data.list.forEach(item => {
+                    const day = new Date(item.dt * 1000).toLocaleDateString(undefined, { weekday: 'short' });
+                    if (!dailyMap[day]) {
+                        dailyMap[day] = item;
+                        content += `<tr style='border-bottom:1px solid #1e293b;'>
+                            <td style='padding:8px;'>${day}</td>
+                            <td>${item.weather[0].main}</td>
+                            <td>${Math.round(item.main.temp)}°C</td>
+                            <td>${Math.round(item.wind.speed * 3.6)}kph</td>
+                         </tr>`;
+                    }
+                });
+                content += `</table></div>`;
+
+                showModal("Detailed Weather Analysis", content);
+            } catch (e) { console.error(e); alert("Failed to fetch weather details"); }
+        }
+
+        // --- Detailed AQI Report ---
+        async function showAQIDetails() {
+            if (!currentLocation) return alert("Search location first");
+            try {
+                // Fetch Current
+                const resCurrent = await fetch(`/api/aqi?lat=${currentLocation.lat}&lon=${currentLocation.lon}`);
+                const dataCurrent = await resCurrent.json();
+
+                // Fetch Forecast
+                const resForecast = await fetch(`/api/aqi/forecast?lat=${currentLocation.lat}&lon=${currentLocation.lon}`);
+                const dataForecast = await resForecast.json();
+
+                let content = `<div style='text-align:center;'>`;
+
+                // Pollutants
+                if (dataCurrent.components) {
+                    content += `<h3>Current Pollutants (µg/m³)</h3>
+                    <div style='display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; margin:15px 0;'>`;
+                    for (const [key, val] of Object.entries(dataCurrent.components)) {
+                        if (['pm2_5', 'pm10', 'no2', 'o3', 'co', 'so2'].includes(key)) {
+                            content += `<div style='background:#1e293b; padding:10px; border-radius:6px;'>
+                                <div style='font-size:11px; color:#94a3b8;'>${key.toUpperCase().replace('_', '.')}</div>
+                                <div style='font-size:16px; font-weight:bold; color:#e2e8f0;'>${val}</div>
+                             </div>`;
+                        }
+                    }
+                    content += `</div>`;
+                }
+
+                // 72h Forecast Chart
+                if (dataForecast.list) {
+                    content += `<h3>72-Hour AQI Forecast</h3>
+                    <div style='display:flex; height:80px; align-items:flex-end; gap:2px; margin-top:15px; background:#0f172a; padding:5px; border-radius:4px;'>`;
+
+                    dataForecast.list.slice(0, 72).forEach((item, idx) => {
+                        if (idx % 2 === 0) { // Show every 2nd hour to fit width
+                            const aqi = item.main.aqi; // 1-5
+                            const colorMap = { 1: '#4ade80', 2: '#facc15', 3: '#fb923c', 4: '#ef4444', 5: '#7f1d1d' };
+                            content += `<div style='flex:1; background:${colorMap[aqi]}; height:${aqi * 20}%; border-radius:1px;' title='AQI ${aqi}'></div>`;
+                        }
+                    });
+                    content += `</div><p style='font-size:10px; color:#64748b; margin-top:5px;'>Trend for next 3 days (Green=Good -> Red=Hazardous)</p>`;
+                }
+
+                content += `</div>`;
+                showModal("Detailed Air Quality Report", content);
+            } catch (e) { console.error(e); alert("Failed to fetch air quality details"); }
+        }
+
+        // --- Tab Switcher ---
+        function switchTab(tabId, btn) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+            document.getElementById(`tab-${tabId}`).classList.add('active');
+
+            if (btn && btn instanceof Element) {
+                btn.classList.add('active');
+            } else {
+                // Find button corresponding to tabId (e.g. called from View Details)
+                const b = document.querySelector(`.tab-btn[onclick*="'${tabId}'"]`);
+                if (b) b.classList.add('active');
+            }
+        }
+
+        async function updateForecastDetailed(lat, lon) {
+            const tab = document.getElementById('tab-weather');
+            tab.innerHTML = '<div class="loading">Loading forecast...</div>';
+            try {
+                const res = await fetch(`/api/forecast?lat=${lat}&lon=${lon}`);
+                const data = await res.json();
+
+                if (!data.list) throw new Error("No data");
+
+                // 1. Current Brief
+                const current = data.list[0];
+                let html = `
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+                        <div>
+                            <div style="font-size:24px; font-weight:bold; color:#f1f5f9;">${Math.round(current.main.temp)}°C</div>
+                            <div style="color:#94a3b8; font-size:12px;">${current.weather[0].description}</div>
+                        </div>
+                        <div style="text-align:right; font-size:11px; color:#64748b;">
+                            <div>💧 ${current.main.humidity}%</div>
+                            <div>💨 ${Math.round(current.wind.speed * 3.6)} km/h</div>
+                        </div>
+                    </div>
+                `;
+
+                // 2. 24-Hour Trend (Bar Chart)
+                html += `<div style="font-size:11px; font-weight:bold; color:#3b82f6;">24-Hour Temperature Trend</div>
+                         <div class="trend-bar-container">`;
+                data.list.slice(0, 8).forEach(item => { // 8 * 3h = 24h approx
+                    const temp = Math.round(item.main.temp);
+                    const time = new Date(item.dt * 1000).getHours();
+                    const h = Math.max(10, Math.min(100, (temp + 10) * 1.8));
+                    html += `
+                        <div class="trend-bar" style="height:${h}%;" title="${temp}°C @ ${time}:00">
+                             <div style="position:absolute; top:-15px; left:0; right:0; text-align:center; font-size:10px; color:#cbd5e1;">${temp}°</div>
+                             <div style="position:absolute; bottom:-18px; left:0; right:0; text-align:center; font-size:9px; color:#64748b;">${time}h</div>
+                        </div>`;
+                });
+                html += `</div>`;
+
+                // 3. 5-Day Forecast List
+                html += `<div style="font-size:11px; font-weight:bold; margin-top:20px; margin-bottom:5px; color:#00F2FF;">5-Day Forecast</div>
+                         <div style="display:flex; flex-direction:column; gap:4px;">`;
+
+                const daily = {};
+                data.list.forEach(item => {
+                    const d = new Date(item.dt * 1000).toLocaleDateString('en-US', { weekday: 'short' });
+                    if (!daily[d]) {
+                        daily[d] = item;
+                        html += `
+                            <div style="display:flex; justify-content:space-between; font-size:12px; padding:8px; background:#1A1F26; border-radius:6px; align-items:center;">
+                                <span style="font-weight:bold; width:40px; color:#cbd5e1;">${d}</span>
+                                <span style="flex:1; text-align:center; color:#94a3b8; font-size:11px;">${item.weather[0].main}</span>
+                                <span style="font-weight:bold; color:#f1f5f9;">${Math.round(item.main.temp)}°</span>
+                            </div>
+                        `;
+                    }
+                });
+                html += `</div>`;
+
+                tab.innerHTML = html;
+            } catch (e) { console.error(e); tab.innerHTML = "<p style='color:#ef4444; font-size:12px;'>Error loading weather data.</p>"; }
+        }
+
+        async function updateAQIPanel(lat, lon) {
+            const tab = document.getElementById('tab-aqi');
+            tab.innerHTML = '<div class="loading">Loading air quality...</div>';
+            try {
+                const [currRes, fcRes] = await Promise.all([
+                    fetch(`/api/aqi?lat=${lat}&lon=${lon}`),
+                    fetch(`/api/aqi/forecast?lat=${lat}&lon=${lon}`)
+                ]);
+                const curr = await currRes.json();
+                const fc = await fcRes.json();
+
+                let html = '';
+
+                // 1. Pollutants Breakdown
+                if (curr.components) {
+                    html += `<div style="font-size:11px; font-weight:bold; margin-bottom:10px; color:#00FF95;">Current Pollutants (µg/m³)</div>
+                              <div class="pollutant-grid">`;
+                    for (const [k, v] of Object.entries(curr.components)) {
+                        if (['pm2_5', 'pm10', 'no2', 'o3', 'so2', 'co'].includes(k)) {
+                            html += `<div class="pollutant-card">
+                                        <div style="font-size:10px; color:#94a3b8; text-transform:uppercase;">${k.replace('_', '.')}</div>
+                                        <div style="font-weight:bold; font-size:14px;">${v}</div>
+                                      </div>`;
+                        }
+                    }
+                    html += `</div>`;
+                }
+
+                // 2. 72h Forecast Chart (Gradient Trend)
+                if (fc.list) {
+                    html += `<div style="font-size:11px; font-weight:bold; margin-top:20px; color:#00FF95;">72-Hour Prediction</div>
+                              <p style="font-size:10px; color:#64748b; margin-bottom:5px;">Hourly AQI Trend (Green -> Yellow -> Red)</p>
+                              <div style="display:flex; align-items:flex-end; gap:1px; height:80px; background:#1A1F26; padding:5px; border-radius:4px; border:1px solid rgba(255,255,255,0.1);">`;
+                    // Show max 72 items
+                    fc.list.slice(0, 72).forEach(item => {
+                        const aqi = item.main.aqi;
+                        // Gradient Mapping: 1=Good(#00FF95), 3=Mod(#F1C40F), 5=Haz(#E74C3C)
+                        let color;
+                        if (aqi === 1) color = '#00FF95';
+                        else if (aqi === 2) color = '#79DC52'; // Interpolated
+                        else if (aqi === 3) color = '#F1C40F';
+                        else if (aqi === 4) color = '#EC8826'; // Interpolated
+                        else color = '#E74C3C';
+
+                        html += `<div style="flex:1; background:${color}; height:${aqi * 20}%; margin:0 1px;" title="AQI ${aqi}"></div>`;
+                    });
+                    html += `</div>`;
+                }
+
+                tab.innerHTML = html;
+            } catch (e) { console.error(e); tab.innerHTML = "<p style='color:#ef4444; font-size:12px;'>Error loading AQI data.</p>"; }
+        }
+    </script>
+</body>
+
+</html>

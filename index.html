@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ClimaFlow Ultimate Dashboard</title>
+    <link rel="icon" type="image/png" href="/static/climaflow.png">
+
+    <!-- Performance Optimizations -->
+    <link rel="preconnect" href="https://unpkg.com">
+    <link rel="preconnect" href="https://cdn.jsdelivr.net">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="dns-prefetch" href="https://api.openweathermap.org">
+    <link rel="dns-prefetch" href="https://nominatim.openstreetmap.org">
+
+    <!-- External Libraries -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+
+<body class="dark-theme">
+    <div id="alertsBanner" class="alerts-banner hidden"></div>
+    <div class="app-container">
+        <!-- Sidebar -->
+        <aside class="sidebar glass" id="sidebar">
+            <header class="logo-container">
+                <img src="/static/climaflow.png" alt="Logo" class="app-logo">
+                <h1>ClimaFlow</h1>
+                <button id="themeToggle" class="icon-btn" title="Toggle Light/Dark Mode">🌓</button>
+                <button id="kioskBtn" class="icon-btn" title="Kiosk Mode">📺</button>
+                <a href="/" class="icon-btn" title="Switch to New Dashboard" style="text-decoration:none">🎨</a>
+                <a href="/safepath" class="icon-btn" title="Safe Path Nav" style="text-decoration:none">🗺️</a>
+            </header>
+            <div class="search-bar">
+                <input type="text" id="cityInput" placeholder="Quick Search..." autocomplete="off">
+                <div id="searchSuggestions" class="suggestions hidden"></div>
+                <button id="searchBtn">🔍</button>
+                <button id="locateBtn" title="Use My Location">📍</button>
+                <button id="voiceBtn">🎤</button>
+            </div>
+
+            <!-- Tab Navigation -->
+            <nav class="tabs">
+                <button class="tab-btn active" data-tab="weather">Quick</button>
+                <button class="tab-btn" data-tab="trends">Trends</button>
+                <button class="tab-btn" data-tab="weekly">7-Day</button>
+                <button class="tab-btn" data-tab="health">Health</button>
+                <button class="tab-btn" data-tab="community">Social</button>
+                <button class="tab-btn" data-tab="details">Details</button>
+                <button class="tab-btn" data-tab="settings">Config</button>
+            </nav>
+
+            <main class="tab-content">
+                <!-- NOW TAB -->
+                <section id="now" class="tab-pane active">
+                    <div class="weather-summary card">
+                        <div id="weatherIcon" class="large-icon">🌍</div>
+                        <h2 id="tempDisplay">-- °C</h2>
+                        <p id="conditionDisplay">Condition: --</p>
+                        <div id="cigaretteMetric" class="cig-metric">🧤 Calculating health impact...</div>
+                        <div class="summary-footer">
+                            <span id="aqiDisplay" class="aqi-badge">AQI: --</span>
+                            <button id="saveFavoriteBtn" class="icon-btn" title="Add to Favorites">⭐</button>
+                        </div>
+                    </div>
+                    <div id="freshAirWidget" class="fresh-air-card card hidden">
+                        <h4>✨ Time to Fresh Air</h4>
+                    </div>
+                    <div class="ai-outlook card">
+                        <h3>AI Outlook</h3>
+                        <p id="aiInsight">Search for insights...</p>
+                        <button id="speakInsightBtn" class="small-btn">🔊 Read Aloud</button>
+                    </div>
+                </section>
+
+                <!-- HEALTH TAB -->
+                <section id="health" class="tab-pane">
+                    <div class="health-card card">
+                        <h3>📋 Personal Health Advisor</h3>
+                        <p id="healthAdvice">Loading personalized advice...</p>
+                    </div>
+
+                    <div class="health-card card">
+                        <h3>🩺 Symptom Tracker</h3>
+                        <div class="symptom-input">
+                            <button class="symptom-btn" onclick="logSymptom('Cough')">🤧 Cough</button>
+                            <button class="symptom-btn" onclick="logSymptom('Headache')">🤕 Headache</button>
+                            <button class="symptom-btn" onclick="logSymptom('Asthma')">🫁 Asthma</button>
+                        </div>
+                        <div id="symptomLog" class="symptom-log"></div>
+                    </div>
+                </section>
+
+                <!-- COMMUNITY TAB -->
+                <section id="community" class="tab-pane">
+                    <div class="report-box card">
+                        <h3>📢 neighborhood Watch</h3>
+                        <p>Report what you see locally to help others.</p>
+                        <div class="report-actions">
+                            <button onclick="reportObservation('Smell Smoke')">🔥 Smoke Smell</button>
+                            <button onclick="reportObservation('Poor Visibility')">🌫️ Low Visibility</button>
+                        </div>
+                    </div>
+
+                    <div class="parks-list card">
+                        <h3>🏢 Safe Zones (Parks & Schools)</h3>
+                        <div id="safeZonesList">
+                            <div class="zone-item"><span>Central Park</span> <span class="badge safe">SAFE</span></div>
+                            <div class="zone-item"><span>West High</span> <span class="badge caution">CAUTION</span>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- DETAILS TAB -->
+                <section id="details" class="tab-pane">
+                    <h3>Pollutant Breakdown</h3>
+                    <div id="pollutantList" class="pollutant-grid">
+                        <!-- Polutant items will be injected here -->
+                    </div>
+
+                    <h3 style="margin-top:20px">72-Hour AQI Outlook</h3>
+                    <div class="chart-container card">
+                        <canvas id="aqiForecastChart" style="height:150px"></canvas>
+                    </div>
+                </section>
+
+                <!-- TRENDS TAB -->
+                <section id="trends" class="tab-pane">
+                    <h3>24-Hour Forecast</h3>
+                    <div class="chart-container card">
+                        <canvas id="forecastChart"></canvas>
+                    </div>
+                    <div class="forecast-table-container card">
+                        <table id="forecastTable">
+                            <thead>
+                                <tr>
+                                    <th>Time</th>
+                                    <th>Temp</th>
+                                    <th>Cond</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <!-- Forecast rows injected here -->
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <!-- WEEKLY TAB -->
+                <section id="weekly" class="tab-pane">
+                    <div id="weeklyForecast" class="weekly-grid">
+                        <!-- 7-day cards injected here -->
+                    </div>
+                </section>
+
+                <!-- SETTINGS TAB -->
+                <section id="settings" class="tab-pane">
+                    <div class="setting-item">
+                        <label>Unit System</label>
+                        <select id="unitSelect">
+                            <option value="Metric">Metric (°C)</option>
+                            <option value="Imperial">Imperial (°F)</option>
+                        </select>
+                    </div>
+                    <div class="setting-item">
+                        <label>Map Overlay</label>
+                        <select id="layerSelect">
+                            <option value="none">None</option>
+                            <option value="temp_new">Temperature</option>
+                            <option value="precipitation_new">Precipitation</option>
+                            <option value="wind_new">Wind Speed</option>
+                            <option value="pollution_new">Street-Level Pollution</option>
+                        </select>
+                    </div>
+                    <div class="setting-item">
+                        <label>Map Style</label>
+                        <select id="styleSelect">
+                            <option value="streets">Streets (Google)</option>
+                            <option value="satellite">Satellite (Google)</option>
+                            <option value="terrain">Terrain (Google)</option>
+                        </select>
+                    </div>
+                    <div class="setting-item">
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="trafficToggle"> Show Live Traffic
+                        </label>
+                    </div>
+                    <div class="setting-item">
+                        <label>Favorite Locations</label>
+                        <div id="favoritesList" class="favorites-list">
+                            <!-- Favorites injected here -->
+                        </div>
+                    </div>
+                    <div class="setting-item">
+                        <label>Server Stats (Current Session)</label>
+                        <div class="card" style="padding: 15px; margin-top: 5px; background: rgba(0,0,0,0.2);">
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 0.85rem;">
+                                <div>🧠 AI Queries: <span id="stat-ai"
+                                        style="font-weight: bold; color: #a78bfa">0</span></div>
+                                <div>☁️ Weather: <span id="stat-weather"
+                                        style="font-weight: bold; color: #60a5fa">0</span></div>
+                                <div>🗺️ Geo Searches: <span id="stat-geo"
+                                        style="font-weight: bold; color: #34d399">0</span></div>
+                                <div>⏱️ Uptime: <span id="stat-uptime"
+                                        style="font-weight: bold; color: #fbbf24">0s</span></div>
+                            </div>
+                            <div style="margin-top: 10px; font-size: 0.75rem; opacity: 0.6; text-align: right;">Total
+                                Requests: <span id="stat-total">0</span></div>
+                        </div>
+                    </div>
+                    <div class="setting-item">
+                        <button id="exportPdfBtn" class="action-btn">📄 Export Weather Report</button>
+                    </div>
+                </section>
+            </main>
+
+            <footer id="statusLabel">Ready</footer>
+        </aside>
+
+        <!-- Sidebar Resizer -->
+        <div class="resizer" id="sidebarResizer"></div>
+
+        <!-- Map Area -->
+        <main class="map-area" id="map"></main>
+
+        <!-- Sidebar Resizer -->
+        <div class="resizer" id="aiResizer"></div>
+
+        <!-- AI Side Panel -->
+        <aside class="ai-sidebar glass" id="aiSidebar">
+            <header>
+                <h2>AI Assistant</h2>
+            </header>
+            <div class="ai-content">
+                <div class="ai-prediction card">
+                    <h3>Prediction (Next Hours)</h3>
+                    <p id="aiPredictText">Waiting for location...</p>
+                </div>
+                <div class="ai-recommendations card">
+                    <h3>Recommendations</h3>
+                    <p id="aiRecommendText">Suggestions will appear here...</p>
+                </div>
+                <div class="ai-chat-container card">
+                    <h3>Chat with AI</h3>
+                    <div id="aiChatHistory" class="chat-history">
+                        <!-- Chat messages will be injected here -->
+                    </div>
+                    <div class="chat-input-area">
+                        <input type="text" id="aiChatInput" placeholder="Ask me anything...">
+                        <button id="aiChatSendBtn">Send</button>
+                    </div>
+                </div>
+                <div class="ai-insight-footer">
+                    <button id="refreshAiBtn" class="action-btn">✨ Refresh AI</button>
+                </div>
+            </div>
+        </aside>
+    </div>
+
+    <script src="/static/main.js"></script>
+</body>
+
+</html>
+<script src='/static/advanced_features.js'></script>
+
+<script src='/static/surface_deposition.js'></script>
+
+<script src='/static/health_advisors.js'></script>
+
+<script src='/static/performance.js'></script>

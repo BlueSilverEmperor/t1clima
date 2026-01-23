@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ClimaFlow | Safe Path Nav</title>
+    <link rel="icon" href="{{ url_for('static', filename='climaflow.png') }}" type="image/png">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@latest/dist/leaflet-routing-machine.css" />
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;700&display=swap');
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: #0B0E14;
+            color: #f1f5f9;
+            overflow: hidden;
+        }
+
+        /* --- Dashboard Grid Layout (Matched) --- */
+        .dashboard {
+            display: grid;
+            grid-template-rows: 70px 120px 1fr 100px;
+            grid-template-columns: 65% 35%;
+            /* Slightly larger map */
+            height: 100vh;
+            gap: 0;
+        }
+
+        /* Top Navigation Bar */
+        .top-bar {
+            grid-column: 1 / -1;
+            background: linear-gradient(135deg, #1A1F26 0%, #0B0E14 100%);
+            display: flex;
+            align-items: center;
+            padding: 0 20px;
+            border-bottom: 1px solid rgba(0, 242, 255, 0.2);
+        }
+
+        .logo {
+            font-size: 20px;
+            font-weight: bold;
+            color: #00F2FF;
+            margin-right: 30px;
+            text-decoration: none;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .top-actions {
+            margin-left: auto;
+            display: flex;
+            gap: 10px;
+        }
+
+        .action-btn {
+            width: 40px;
+            height: 40px;
+            border-radius: 20px;
+            border: none;
+            background: #1A1F26;
+            color: white;
+            font-size: 18px;
+            cursor: pointer;
+            transition: background 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .action-btn:hover {
+            background: rgba(0, 242, 255, 0.3);
+        }
+
+        .action-btn.exit {
+            background: #FF3D71;
+        }
+
+        .action-btn.exit:hover {
+            background: #E63462;
+        }
+
+        /* Info Cards Row (Stats) */
+        .info-cards {
+            grid-column: 1 / -1;
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+            padding: 10px 15px 5px 15px;
+        }
+
+        .info-card {
+            background: #1A1F26;
+            border: 1px solid rgba(0, 242, 255, 0.2);
+            border-radius: 12px;
+            padding: 15px;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .info-card-icon {
+            font-size: 32px;
+        }
+
+        .info-card-content {
+            flex: 1;
+        }
+
+        .info-card-title {
+            font-size: 11px;
+            color: #94a3b8;
+            margin-bottom: 5px;
+        }
+
+        .info-card-value {
+            font-size: 20px;
+            font-weight: bold;
+            color: #f1f5f9;
+        }
+
+        /* Map Panel (Left) */
+        .map-panel {
+            grid-row: 3;
+            grid-column: 1;
+            background: #1A1F26;
+            border: 1px solid rgba(0, 242, 255, 0.2);
+            border-radius: 12px;
+            margin: 5px 7.5px 10px 15px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+
+        .panel-header {
+            padding: 15px;
+            border-bottom: 1px solid rgba(0, 242, 255, 0.2);
+            font-weight: bold;
+            font-size: 14px;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        #map {
+            flex: 1;
+            margin: 0;
+            z-index: 1;
+        }
+
+        /* Control Panel (Right) - Replaces Forecast Panel */
+        .control-panel {
+            grid-row: 3;
+            grid-column: 2;
+            background: #1A1F26;
+            border: 1px solid rgba(0, 242, 255, 0.2);
+            border-radius: 12px;
+            margin: 5px 15px 10px 7.5px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .control-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        /* Form Elements */
+        .input-group label {
+            display: block;
+            font-size: 0.8rem;
+            margin-bottom: 5px;
+            color: #94a3b8;
+        }
+
+        .input-wrapper {
+            position: relative;
+        }
+
+        input[type="text"] {
+            width: 100%;
+            height: 40px;
+            background: #0B0E14;
+            border: 1px solid rgba(0, 242, 255, 0.2);
+            border-radius: 8px;
+            padding: 0 35px 0 15px;
+            color: white;
+            font-family: inherit;
+        }
+
+        input[type="text"]:focus {
+            border-color: #00F2FF;
+            outline: none;
+        }
+
+        .input-icon {
+            position: absolute;
+            right: 10px;
+            top: 10px;
+            cursor: pointer;
+            color: #64748b;
+        }
+
+        .input-icon:hover {
+            color: #3b82f6;
+        }
+
+        /* Mode Selector */
+        .mode-selector {
+            display: flex;
+            gap: 5px;
+            background: #0B0E14;
+            padding: 5px;
+            border-radius: 10px;
+            border: 1px solid rgba(0, 242, 255, 0.1);
+        }
+
+        .mode-btn {
+            flex: 1;
+            padding: 8px;
+            border-radius: 6px;
+            border: none;
+            background: transparent;
+            color: #94a3b8;
+            font-size: 12px;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .mode-btn.active {
+            background: #00F2FF;
+            color: #0B0E14;
+        }
+
+        .btn-primary {
+            width: 100%;
+            padding: 12px;
+            background: #00F2FF;
+            color: #0B0E14;
+            border: none;
+            border-radius: 8px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        .btn-primary:hover {
+            background: rgba(0, 242, 255, 0.8);
+        }
+
+        /* Action Cards Row (Bottom Buttons) */
+        .action-cards {
+            grid-column: 1 / -1;
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+            padding: 5px 15px 10px 15px;
+        }
+
+        .action-card {
+            height: 80px;
+            border-radius: 12px;
+            border: none;
+            color: white;
+            font-weight: bold;
+            font-size: 14px;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            transition: opacity 0.2s;
+            text-decoration: none;
+        }
+
+        .action-card:hover {
+            opacity: 0.9;
+        }
+
+        .suggestions {
+            background: #1A1F26;
+            border: 1px solid rgba(0, 242, 255, 0.2);
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 0;
+            z-index: 100;
+            max-height: 200px;
+            overflow-y: auto;
+            border-radius: 0 0 8px 8px;
+            display: none;
+        }
+
+        .suggestion-item {
+            padding: 10px;
+            font-size: 0.9rem;
+            cursor: pointer;
+            border-bottom: 1px solid #334155;
+        }
+
+        .suggestion-item:hover {
+            background: #334155;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="dashboard">
+        <!-- 1. Top Bar -->
+        <div class="top-bar">
+            <a href="/" class="logo">🌍 ClimaFlow SafeNav</a>
+            <div style="flex:1;"></div>
+            <div class="top-actions">
+                <button class="action-btn" onclick="window.location.href='/'" title="Return to Dashboard">🏠</button>
+                <button class="action-btn exit" onclick="window.close()" title="Exit">✖</button>
+            </div>
+        </div>
+
+        <!-- 2. Trip Stats (Info Cards) -->
+        <div class="info-cards">
+            <div class="info-card">
+                <div class="info-card-icon">🛡️</div>
+                <div class="info-card-content">
+                    <div class="info-card-title">Exposure Risk</div>
+                    <div class="info-card-value" id="exposure">--</div>
+                </div>
+            </div>
+            <div class="info-card">
+                <div class="info-card-icon">📏</div>
+                <div class="info-card-content">
+                    <div class="info-card-title">Distance</div>
+                    <div class="info-card-value" id="dist">-- km</div>
+                </div>
+            </div>
+            <div class="info-card">
+                <div class="info-card-icon">⏱️</div>
+                <div class="info-card-content">
+                    <div class="info-card-title">Est. Time</div>
+                    <div class="info-card-value" id="time">-- min</div>
+                </div>
+            </div>
+            <div class="info-card">
+                <div class="info-card-icon">🌱</div>
+                <div class="info-card-content">
+                    <div class="info-card-title">Carbon Saved</div>
+                    <div class="info-card-value" id="carbon-saved" style="color: #00FF95;">0 kg</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. Map Panel -->
+        <div class="map-panel">
+            <div class="panel-header">
+                <span>🗺️ Safe Route Visualization</span>
+                <span id="map-status" style="font-size: 0.8rem; font-weight: normal; opacity: 0.7;">Ready to
+                    route</span>
+            </div>
+            <div id="map"></div>
+        </div>
+
+        <!-- 4. Control Panel (Sidebar Integrated) -->
+        <div class="control-panel">
+            <div class="panel-header">⚙️ Route Planning & AI</div>
+            <div class="control-content">
+                <!-- Inputs -->
+                <div class="mode-selector">
+                    <button class="mode-btn active" onclick="setMode('driving', this)"><span>🚗</span>Drive</button>
+                    <button class="mode-btn" onclick="setMode('transit', this)"><span>🚌</span>Bus</button>
+                    <button class="mode-btn" onclick="setMode('cycling', this)"><span>🚲</span>Bike</button>
+                    <button class="mode-btn" onclick="setMode('walking', this)"><span>🚶</span>Walk</button>
+                </div>
+
+                <div class="input-group">
+                    <label>Start Point</label>
+                    <div class="input-wrapper">
+                        <input type="text" id="start" placeholder="Current Location" autocomplete="off">
+                        <span class="input-icon" onclick="useCurrentLocation('start')">📍</span>
+                    </div>
+                    <div id="start-suggestions" class="suggestions"></div>
+                </div>
+
+                <div class="input-group">
+                    <label>Destination</label>
+                    <div class="input-wrapper">
+                        <input type="text" id="end" placeholder="Search destination..." autocomplete="off">
+                        <span class="input-icon" onclick="clearInput('end')">✖</span>
+                    </div>
+                    <div id="end-suggestions" class="suggestions"></div>
+                </div>
+
+                <label class="checkbox-label"
+                    style="display: flex; align-items: center; gap: 10px; cursor: pointer; color: #cbd5e1; font-size: 0.85rem;">
+                    <input type="checkbox" id="showHotspots" checked onchange="toggleHotspotsLayer(this.checked)">
+                    Show Pollution Hotspots
+                </label>
+
+                <button class="btn-primary" onclick="findSafePath()">🚀 Find Safest Route</button>
+
+                <!-- AI Chat (Compact) -->
+                <div
+                    style="flex: 1; border-top: 1px solid rgba(0, 242, 255, 0.2); padding-top: 15px; margin-top: 10px; display: flex; flex-direction: column;">
+                    <h4 style="font-size: 0.8rem; color: #00F2FF; margin-bottom: 10px;">🤖 AI Monitor</h4>
+                    <div id="aiChat"
+                        style="flex: 1; background: #0B0E14; border-radius: 8px; padding: 10px; font-size: 0.8rem; color: #cbd5e1; overflow-y: auto;">
+                        Select a destination to get AI safety advice.
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 5. Bottom Actions -->
+        <div class="action-cards">
+            <button class="action-card" onclick="shareRoute()"
+                style="background: linear-gradient(135deg, #00F2FF 0%, #00B8C4 100%);">
+                <span style="font-size: 24px;">🔗</span>
+                Share Route
+            </button>
+            <button class="action-card" onclick="readDirections()"
+                style="background: linear-gradient(135deg, #FF3D71 0%, #E63462 100%);">
+                <span style="font-size: 24px;">🔊</span>
+                Voice Guide
+            </button>
+            <button class="action-card" onclick="window.location.href='/3d'"
+                style="background: linear-gradient(135deg, #00FF95 0%, #00CC7A 100%); color: #0B0E14;">
+                <span style="font-size: 24px;">🧊</span>
+                3D View
+            </button>
+            <button class="action-card" onclick="window.location.href='/'"
+                style="background: #1A1F26; border: 1px solid rgba(0, 242, 255, 0.3);">
+                <span style="font-size: 24px;">🏠</span>
+                Dashboard
+            </button>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet-routing-machine@latest/dist/leaflet-routing-machine.js"></script>
+    <script src="/static/safepath.js?v=20260119-3"></script>
+    <script src='/static/advanced_features.js?v=20260119'></script>
+    <script src='/static/safenav_enhancements.js?v=20260119'></script>
+    <script src='/static/surface_deposition.js?v=20260119'></script>
+    <script src='/static/health_advisors.js?v=20260119'></script>
+    <script src='/static/performance.js?v=20260119'></script>
+
+    <!-- Helper to update Stats from JS -->
+    <script>
+        // Override updateStats function if necessary via Observer or Rewrite
+        // But for now, ensuring IDs match roughly.
+        // safepath.js updates 'dist', 'time', 'exposure'.
+        // We added 'carbon-saved'.
+    </script>
+</body>
+
+</html>

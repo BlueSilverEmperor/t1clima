@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ClimaFlow 3D Digital Twin - {{ location_name }}</title>
+    <link rel="icon" type="image/png" href="/static/climaflow.png">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&family=JetBrains+Mono&display=swap"
+        rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #0B0E14;
+            color: white;
+            overflow: hidden;
+        }
+
+        #container {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+        }
+
+        #hud {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            right: 20px;
+            display: flex;
+            justify-content: space-between;
+            pointer-events: none;
+            z-index: 1000;
+        }
+
+        .hud-panel {
+            background: rgba(26, 31, 38, 0.9);
+            backdrop-filter: blur(10px);
+            padding: 20px;
+            border-radius: 12px;
+            border: 1px solid rgba(0, 242, 255, 0.3);
+            pointer-events: auto;
+            min-width: 280px;
+        }
+
+        .hud-title {
+            font-family: 'JetBrains Mono', monospace;
+            color: #00F2FF;
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .hud-location {
+            font-size: 1.4rem;
+            font-weight: 700;
+            margin-bottom: 5px;
+        }
+
+        .hud-coords {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.8rem;
+            color: #94a3b8;
+        }
+
+        .control-group {
+            margin-top: 20px;
+        }
+
+        .control-group label {
+            display: block;
+            font-size: 0.7rem;
+            color: #64748b;
+            text-transform: uppercase;
+            margin-bottom: 8px;
+        }
+
+        input[type="range"] {
+            width: 100%;
+            height: 4px;
+            background: #1A1F26;
+            border-radius: 2px;
+            appearance: none;
+            outline: none;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            appearance: none;
+            width: 12px;
+            height: 12px;
+            background: #00F2FF;
+            border-radius: 50%;
+            cursor: pointer;
+        }
+
+        .btn-stack {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        button {
+            padding: 10px;
+            background: rgba(0, 242, 255, 0.1);
+            border: 1px solid rgba(0, 242, 255, 0.3);
+            border-radius: 8px;
+            color: #00F2FF;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.7rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        button:hover {
+            background: #00F2FF;
+            color: #0B0E14;
+        }
+
+        .back-link {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(26, 31, 38, 0.9);
+            backdrop-filter: blur(10px);
+            padding: 12px 24px;
+            border-radius: 8px;
+            text-decoration: none;
+            color: white;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            z-index: 1000;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.8rem;
+            border: 1px solid rgba(0, 242, 255, 0.3);
+        }
+
+        .live-tag {
+            background: #FF3D71;
+            color: white;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 10px;
+            font-weight: bold;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+
+            0%,
+            100% {
+                opacity: 0.5;
+            }
+
+            50% {
+                opacity: 1;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div id="container"></div>
+    <div id="hud">
+        <div class="hud-panel">
+            <div class="hud-title"><span class="live-tag">LIVE</span> SYSTEM_VOLUMETRIC_ANALYSIS</div>
+            <div class="hud-location">{{ location_name }}</div>
+            <div class="hud-coords" id="coordDisplay">LAT: {{ lat }} | LON: {{ lon }}</div>
+            <div class="control-group">
+                <label>Atmospheric Fog</label>
+                <input type="range" id="fogIntensity" min="0" max="100" value="25">
+            </div>
+            <div class="control-group">
+                <label>Sensor Altitude (m)</label>
+                <input type="range" id="height" min="10" max="1000" value="400">
+            </div>
+            <div class="btn-stack">
+                <button onclick="window.resetView()">RESET_CORE</button>
+                <button id="rotateBtn" onclick="window.toggleAnimation()">AUTO_ORBIT: OFF</button>
+            </div>
+        </div>
+    </div>
+    <a href="/" class="back-link">RETURN_TO_COMMAND</a>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.150.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.150.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        const CURRENT_LAT = parseFloat("{{ lat }}") || 12.97;
+        const CURRENT_LON = parseFloat("{{ lon }}") || 77.59;
+
+        let scene, camera, renderer, controls;
+        let pollutionPoints = [];
+        let autoRotate = false;
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0B0E14);
+            scene.fog = new THREE.FogExp2(0x00F2FF, 0.0002);
+
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 1, 10000);
+            camera.position.set(0, 400, 800);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setPixelRatio(window.devicePixelRatio);
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            document.getElementById('container').appendChild(renderer.domElement);
+
+            controls = new OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+
+            // Lighting
+            scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+            const pointLight = new THREE.PointLight(0x00ffff, 2, 5000);
+            pointLight.position.set(0, 1000, 0);
+            scene.add(pointLight);
+
+            // Grid
+            const gridHelper = new THREE.GridHelper(3000, 40, 0x00F2FF, 0x1A1F26);
+            scene.add(gridHelper);
+
+            // "Core" station marker
+            const coreGeom = new THREE.BoxGeometry(20, 100, 20);
+            const coreMat = new THREE.MeshPhongMaterial({ color: 0x00F2FF, emissive: 0x00F2FF, emissiveIntensity: 0.5, wireframe: true });
+            const core = new THREE.Mesh(coreGeom, coreMat);
+            core.position.set(0, 50, 0);
+            scene.add(core);
+
+            // Load data
+            loadVolumetricData();
+
+            window.addEventListener('resize', onWindowResize);
+            document.getElementById('fogIntensity').addEventListener('input', updateFog);
+            document.getElementById('height').addEventListener('input', updateCameraHeight);
+
+            animate();
+        }
+
+        async function loadVolumetricData() {
+            try {
+                const response = await fetch(`/api/3d/pollution-mesh?lat=${CURRENT_LAT}&lon=${CURRENT_LON}`);
+                const data = await response.json();
+
+                pollutionPoints.forEach(p => scene.remove(p));
+                pollutionPoints = [];
+
+                data.forEach(point => {
+                    const geometry = new THREE.SphereGeometry(10, 8, 8);
+                    const material = new THREE.MeshStandardMaterial({
+                        color: point.pm25 > 50 ? 0xFF3D71 : (point.pm25 > 25 ? 0xffaa00 : 0x00FF95),
+                        emissive: point.pm25 > 50 ? 0xFF3D71 : (point.pm25 > 25 ? 0xffaa00 : 0x00FF95),
+                        emissiveIntensity: 0.8,
+                        transparent: true,
+                        opacity: Math.max(point.opacity * 1.5, 0.4)
+                    });
+                    const marker = new THREE.Mesh(geometry, material);
+                    marker.position.set(
+                        (point.lon - CURRENT_LON) * 120000,
+                        point.height,
+                        -(point.lat - CURRENT_LAT) * 120000
+                    );
+                    scene.add(marker);
+                    pollutionPoints.push(marker);
+                });
+            } catch (e) {
+                console.error("Data load failed:", e);
+            }
+        }
+
+        function animate(time) {
+            requestAnimationFrame(animate);
+            if (autoRotate && time) {
+                const angle = time * 0.0005;
+                camera.position.x = Math.sin(angle) * 800;
+                camera.position.z = Math.cos(angle) * 800;
+                camera.lookAt(0, 0, 0);
+            }
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        function updateFog() {
+            scene.fog.density = document.getElementById('fogIntensity').value / 100000;
+        }
+
+        function updateCameraHeight() {
+            camera.position.y = parseInt(document.getElementById('height').value);
+        }
+
+        window.resetView = () => {
+            camera.position.set(0, 400, 800);
+            controls.reset();
+            autoRotate = false;
+            document.getElementById('rotateBtn').textContent = "AUTO_ORBIT: OFF";
+        };
+
+        window.toggleAnimation = () => {
+            autoRotate = !autoRotate;
+            document.getElementById('rotateBtn').textContent = autoRotate ? "AUTO_ORBIT: ON" : "AUTO_ORBIT: OFF";
+        };
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        init();
+    </script>
+</body>
+
+</html>
