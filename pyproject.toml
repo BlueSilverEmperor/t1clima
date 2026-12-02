@@ -11,4 +11,4 @@ dependencies = [
 ]
 
 [tool.vercel]
-entrypoint = "program_webpage:app"
+entrypoint = "vercel_app:app"
